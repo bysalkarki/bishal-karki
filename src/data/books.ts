@@ -8,6 +8,11 @@
  * When you finish a current read, move it down into `books` and give it a
  * rating, a verdict and a date.
  *
+ * ORDER MATTERS. The array is the filing order: the page prints it as-is
+ * for "Newest", and numbers each entry from the bottom up (the last book in
+ * the list is LOG-01). Adding to the top never renumbers older entries;
+ * deleting one, or inserting one mid-list, renumbers everything above it.
+ *
  * FIELDS (books)
  *   title   — book title
  *   author  — who wrote it
@@ -57,14 +62,23 @@ export const currentReads: CurrentRead[] = [
         title: "1984",
         author: "George Orwell",
         cover: "/covers/1984.jpg",
-        since: "July 2026",
-        progress: 20,
+        since: "Jul 2026",
+        progress: 80,
         note: "About mass manipulation by government.",
         tags: ["Fiction", "Politics"],
     },
 ];
 
 export const books: Book[] = [
+    {
+        title: "The Stranger",
+        author: "Albert Camus",
+        cover: "/covers/the-stranger.jpg",
+        rating: 4,
+        note: "A murder, a trial, and a man who refuses to fake feelings. Quietly unsettling.",
+        date: "Nov 2026",
+        tags: ["Fiction", "Philosophy"],
+    },
     {
         title: "The Silent Patient",
         author: "Alex Michaelides",
@@ -82,13 +96,31 @@ export const books: Book[] = [
         tags: ["Fiction", "Sci-Fi"],
     },
     {
-        title: "The Pragmatic Programmer",
-        author: "Andrew Hunt & David Thomas",
-        cover: "/covers/pragmatic-programmer.jpg",
-        rating: 5,
-        note: "Timeless engineering habits; the one book I re-open the most.",
-        date: "Jul 2023",
-        tags: ["Engineering", "Craft"],
+        title: "गुलाबी उमेर",
+        author: "Amar Neupane",
+        cover: "/covers/gulabi-umer.jpg",
+        rating: 3,
+        note: "Range of emotion, different phase of life.",
+        date: "Feb 2026",
+        tags: ["Fiction", "Nepali"],
+    },
+    {
+        title: "Animal Farm",
+        author: "George Orwell",
+        cover: "/covers/animal-farm.jpg",
+        rating: 4,
+        note: "What happens when we stop questioning authority and follow blindly.",
+        date: "Mar 2025",
+        tags: ["Fiction", "Politics"],
+    },
+    {
+        title: "Metamorphosis",
+        author: "Franz Kafka",
+        cover: "/covers/the-metamorphosis.jpg",
+        rating: 3,
+        note: "Depressing. Worth reading.",
+        date: "Jan 2025",
+        tags: ["Fiction", "Philosophy"],
     },
     {
         title: "Designing Data-Intensive Applications",
@@ -100,21 +132,21 @@ export const books: Book[] = [
         tags: ["Engineering", "Systems"],
     },
     {
+        title: "The Pragmatic Programmer",
+        author: "Andrew Hunt & David Thomas",
+        cover: "/covers/pragmatic-programmer.jpg",
+        rating: 5,
+        note: "Timeless engineering habits; the one book I re-open the most.",
+        date: "Jul 2023",
+        tags: ["Engineering", "Craft"],
+    },
+    {
         title: "सेतो धरती",
         author: "Amar Neupane",
         cover: "/covers/seto-dharti.jpg",
         rating: 5,
         note: "Range of emotion, different phase of life.",
         date: "Nov 2022",
-        tags: ["Fiction", "Nepali"],
-    },
-    {
-        title: "गुलाबी उमेर",
-        author: "Amar Neupane",
-        cover: "/covers/gulabi-umer.jpg",
-        rating: 3,
-        note: "Range of emotion, different phase of life.",
-        date: "Feb 2026",
         tags: ["Fiction", "Nepali"],
     },
     {
@@ -134,24 +166,6 @@ export const books: Book[] = [
         note: "Crying through pages. Powerful tale of redemption.",
         date: "Mar 2018",
         tags: ["Fiction"],
-    },
-    {
-        title: "Animal Farm",
-        author: "George Orwell",
-        cover: "/covers/animal-farm.jpg",
-        rating: 4,
-        note: "What happens when we stop questioning authority and follow blindly.",
-        date: "Mar 2025",
-        tags: ["Fiction", "Politics"],
-    },
-    {
-        title: "Metamorphosis",
-        author: "Franz Kafka",
-        cover: "/covers/the-metamorphosis.jpg",
-        rating: 3,
-        note: "Depressing. Worth reading.",
-        date: "Jan 2025",
-        tags: ["Fiction", "Philosophy"],
     },
     {
         title: "समर लभ",

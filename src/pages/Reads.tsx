@@ -6,7 +6,7 @@
  * fanfold paper, hard edges, Courier Prime. Reached at /reads; deliberately
  * absent from the site nav. Edit src/data/books.ts to keep it current.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useReveal, Line, Label, Chip, Perf, SprocketRails } from "@/components/report";
 import { books, currentReads, type Book, type CurrentRead } from "@/data/books";
@@ -149,12 +149,12 @@ const OpenRecord = ({ book, delay }: { book: CurrentRead; delay: number }) => (
  * One filed book record — cover, verdict, score.
  * Compact, proportional layout with no wasted empty space.
  */
-const Record = ({ book, index, delay }: { book: Book; index: number; delay: number }) => (
+const Record = ({ book, delay }: { book: Entry; delay: number }) => (
   <Line line={6 + delay} className="group flex h-full flex-col border-2 rule-ink">
-    {/* Filing header band */}
+    {/* Filing header band — the ledger number holds through filters and re-ordering */}
     <div className="flex items-center justify-between border-b rule-ink bg-greenbar/60 px-3 py-1.5">
-      <Label className="text-ledger-red text-[0.6875rem]">LOG-{String(index + 1).padStart(2, "0")}</Label>
-      <Label className="text-ink-soft text-[0.6875rem]">{book.date ?? `Entry ${index + 1}`}</Label>
+      <Label className="text-ledger-red text-[0.6875rem]">LOG-{String(book.no).padStart(2, "0")}</Label>
+      <Label className="text-ink-soft text-[0.6875rem]">{book.date ?? "Undated"}</Label>
     </div>
 
     {/* Cover plate */}
@@ -162,10 +162,10 @@ const Record = ({ book, index, delay }: { book: Book; index: number; delay: numb
       <CoverPlate src={book.cover} title={book.title} size="h-44" />
     </div>
 
-    {/* Record body - tightly structured */}
-    <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2.5">
+    {/* Record body — fields print top-down; the tag line sits on the bottom rule */}
+    <div className="flex flex-1 flex-col gap-2.5 p-3.5">
       <div>
-        <h2 className="text-sm font-bold uppercase leading-snug tracking-tight text-ink line-clamp-1" title={book.title}>
+        <h2 className="text-sm font-bold uppercase leading-snug tracking-tight text-ink line-clamp-2" title={book.title}>
           {book.title}
         </h2>
         <p className="text-xs text-ink-soft line-clamp-1 mt-0.5">{book.author}</p>
@@ -176,12 +176,12 @@ const Record = ({ book, index, delay }: { book: Book; index: number; delay: numb
         <Rating score={book.rating} />
       </div>
 
-      <p className="border-t rule-soft pt-2 text-xs leading-relaxed text-ink/85 line-clamp-3 min-h-[2.5rem]">
+      <p className="border-t rule-soft pt-2 text-xs leading-relaxed text-ink/85 line-clamp-3">
         {book.note}
       </p>
 
       {book.tags && book.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t rule-soft pt-2">
+        <div className="mt-auto flex flex-wrap gap-1.5 border-t rule-soft pt-2">
           {book.tags.map((tag) => (
             <Chip key={tag}>{tag}</Chip>
           ))}
@@ -191,64 +191,112 @@ const Record = ({ book, index, delay }: { book: Book; index: number; delay: numb
   </Line>
 );
 
+/** A finished book plus its permanent ledger number. */
+type Entry = Book & { no: number };
+
+/**
+ * The array in books.ts is the filing order, newest first. Numbering runs
+ * from the bottom (oldest = LOG-01), so a book keeps its number through
+ * filtering, re-ordering, and new books filed on top. (Deleting an entry or
+ * inserting one mid-list does renumber everything above it.)
+ */
+const entries: Entry[] = books.map((b, i) => ({ ...b, no: books.length - i }));
+
+/** Mean score across a set of entries, printed to one decimal. */
+const average = (list: Entry[]) =>
+  list.length > 0 ? (list.reduce((sum, b) => sum + b.rating, 0) / list.length).toFixed(1) : "—";
+
+const LOG_AVG = average(entries);
+
 /** Records printed per batch — 6 per batch for balanced 2 and 3 column grids. */
 const PAGE_SIZE = 6;
 
 /** Sentinel for the unfiltered view. */
 const ALL_TAGS = "All";
 
-/** Subject tags across the whole log, in first-appearance order. */
-const tagIndex = [
-  ALL_TAGS,
-  ...Array.from(new Set(books.flatMap((b) => b.tags ?? []))),
-];
-
 /** How many records carry a given tag — printed beside each filter key. */
 const tagCount = (tag: string) =>
-  tag === ALL_TAGS ? books.length : books.filter((b) => b.tags?.includes(tag)).length;
+  tag === ALL_TAGS ? entries.length : entries.filter((b) => b.tags?.includes(tag)).length;
 
-/** Filter key — one stamped selector in the tag band. */
-const TagKey = ({
-  tag,
+/** Subject tags across the whole log, busiest first (ties keep first-appearance order). */
+const tagIndex = [
+  ALL_TAGS,
+  ...Array.from(new Set(entries.flatMap((b) => b.tags ?? []))).sort(
+    (a, b) => tagCount(b) - tagCount(a)
+  ),
+];
+
+/** Print order for the filed log. Newest is the filing order itself. */
+const ORDERS = {
+  Newest: (list: Entry[]) => list,
+  "Top rated": (list: Entry[]) => [...list].sort((a, b) => b.rating - a.rating),
+} as const;
+type Order = keyof typeof ORDERS;
+const ORDER_KEYS = Object.keys(ORDERS) as Order[];
+
+const focusRing =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blueprint-blue";
+
+/** One stamped selector in the control band — a subject filter or a print order. */
+const Key = ({
+  label,
+  count,
   active,
   onSelect,
 }: {
-  tag: string;
+  label: string;
+  count?: number;
   active: boolean;
-  onSelect: (tag: string) => void;
+  onSelect: () => void;
 }) => (
   <button
     type="button"
-    onClick={() => onSelect(tag)}
+    onClick={onSelect}
     aria-pressed={active}
-    className={`inline-flex items-baseline gap-1.5 border px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.1em] transition-colors ${
+    className={`inline-flex items-baseline gap-1.5 border px-2 py-1 text-[0.6875rem] font-bold uppercase tracking-[0.1em] transition-colors ${focusRing} ${
       active
         ? "border-ink bg-ink text-paper"
         : "border-ink/60 text-ink/80 hover:bg-ink hover:text-paper"
     }`}
   >
-    {tag}
-    <span className={active ? "text-paper/60" : "text-ink/45"}>{tagCount(tag)}</span>
+    {label}
+    {count !== undefined && (
+      <span className={active ? "text-paper/60" : "text-ink/45"}>{count}</span>
+    )}
   </button>
+);
+
+/** One captioned row of the control band: caption column + a wrap of keys. */
+const ControlRow = ({ caption, children }: { caption: string; children: ReactNode }) => (
+  <div role="group" aria-label={caption} className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:gap-3">
+    <Label className="text-ink-soft shrink-0 sm:w-[4.5rem]">{caption}</Label>
+    <div className="flex flex-wrap gap-1.5">{children}</div>
+  </div>
 );
 
 const Reads = () => {
   const ref = useReveal<HTMLElement>();
   const [tag, setTag] = useState(ALL_TAGS);
+  const [order, setOrder] = useState<Order>("Newest");
   const [visible, setVisible] = useState(PAGE_SIZE);
 
+  /* The tab names this report while it's open, and hands back the site title on the way out. */
+  useEffect(() => {
+    const previous = document.title;
+    document.title = "Reading Log · Bishal Karki";
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+
   const filtered = useMemo(
-    () => (tag === ALL_TAGS ? books : books.filter((b) => b.tags?.includes(tag))),
-    [tag]
+    () => ORDERS[order](tag === ALL_TAGS ? entries : entries.filter((b) => b.tags?.includes(tag))),
+    [tag, order]
   );
   const shown = filtered.slice(0, visible);
   const remaining = filtered.length - shown.length;
-  const avg =
-    filtered.length > 0
-      ? (filtered.reduce((sum, b) => sum + b.rating, 0) / filtered.length).toFixed(1)
-      : "—";
 
-  /** Selecting a key re-runs the batch from the first page. */
+  /** A new subject re-runs the batch from the first page; a new order keeps what's printed. */
   const selectTag = (next: string) => {
     setTag(next);
     setVisible(PAGE_SIZE);
@@ -269,9 +317,9 @@ const Reads = () => {
           </span>
           <a
             href="/"
-            className="inline-flex items-center gap-2 border border-ink px-3 py-1 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-ink transition-colors hover:bg-ink hover:text-paper"
+            className={`inline-flex items-center gap-2 border border-ink px-3 py-1 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-ink transition-colors hover:bg-ink hover:text-paper ${focusRing}`}
           >
-            <ArrowLeft size={13} /> Main report
+            <ArrowLeft size={13} aria-hidden="true" /> Main report
           </a>
         </div>
       </nav>
@@ -281,12 +329,13 @@ const Reads = () => {
         <main className="mx-auto max-w-[1180px] md:px-7">
           <section ref={ref} className="px-6 py-16 md:px-12 md:py-24">
             <div className="mx-auto max-w-6xl">
-              {/* Batch-job header */}
+              {/* Batch-job header — totals for the whole log, whatever is filtered below */}
               <header className="mb-12 md:mb-16">
-                <Line className="mb-3 flex items-baseline justify-between border-b-2 rule-ink pb-2">
+                <Line className="mb-3 flex items-baseline justify-between gap-4 border-b-2 rule-ink pb-2">
                   <Label className="text-ledger-red">Rpt.002</Label>
-                  <Label className="text-ink-soft hidden sm:block">
-                    Reading log · {filtered.length} {filtered.length === 1 ? "entry" : "entries"} · avg {avg}/5
+                  <Label className="text-ink-soft text-right">
+                    <span className="hidden sm:inline">Reading log · </span>
+                    {entries.length} {entries.length === 1 ? "entry" : "entries"} · avg {LOG_AVG}/5
                   </Label>
                 </Line>
                 <Line line={1} as="h1" className="text-3xl md:text-5xl font-bold uppercase tracking-tight text-ink">
@@ -302,12 +351,10 @@ const Reads = () => {
                 <section aria-label="Currently reading" className="mb-12 md:mb-16">
                   <Line
                     line={3}
-                    className="mb-4 flex items-baseline justify-between border-b-2 rule-ink pb-2"
+                    className="mb-4 flex items-baseline justify-between gap-4 border-b-2 rule-ink pb-2"
                   >
                     <Label className="text-ledger-red">Sec 01 · On the desk</Label>
-                    <Label className="text-ink-soft hidden sm:block">
-                      {currentReads.length} open
-                    </Label>
+                    <Label className="text-ink-soft">{currentReads.length} open</Label>
                   </Line>
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {currentReads.map((book, i) => (
@@ -317,40 +364,54 @@ const Reads = () => {
                 </section>
               )}
 
-              {/* Filed log header */}
+              {/* Filed log header — its tally follows the subject filter */}
               <Line
                 line={5}
-                className="mb-4 flex items-baseline justify-between border-b-2 rule-ink pb-2"
+                className="mb-4 flex items-baseline justify-between gap-4 border-b-2 rule-ink pb-2"
               >
                 <Label className="text-ledger-red">
                   {currentReads.length > 0 ? "Sec 02" : "Sec 01"} · Filed
                 </Label>
-                <Label className="text-ink-soft hidden sm:block">
-                  {books.length} read
+                <Label className="text-ink-soft text-right" aria-live="polite">
+                  {tag === ALL_TAGS
+                    ? `${entries.length} read`
+                    : `${filtered.length} of ${entries.length} · avg ${average(filtered)}/5`}
                 </Label>
               </Line>
 
-              {/* Tag band — sort keys for the log */}
-              {tagIndex.length > 1 && (
+              {/* Control band — what to print (subject) and in what order */}
+              {entries.length > 0 && (
                 <Line
                   line={5}
                   as="section"
-                  aria-label="Filter by tag"
-                  className="mb-8 flex flex-col gap-3 border-y-2 rule-ink py-3 sm:flex-row sm:items-center sm:gap-4"
+                  aria-label="Filter and order the log"
+                  className="mb-8 flex flex-col gap-3 border-y-2 rule-ink py-3"
                 >
-                  <Label className="text-ledger-red shrink-0">Sort key</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {tagIndex.map((t) => (
-                      <TagKey key={t} tag={t} active={t === tag} onSelect={selectTag} />
+                  {tagIndex.length > 1 && (
+                    <ControlRow caption="Subject">
+                      {tagIndex.map((t) => (
+                        <Key
+                          key={t}
+                          label={t}
+                          count={tagCount(t)}
+                          active={t === tag}
+                          onSelect={() => selectTag(t)}
+                        />
+                      ))}
+                    </ControlRow>
+                  )}
+                  <ControlRow caption="Order">
+                    {ORDER_KEYS.map((o) => (
+                      <Key key={o} label={o} active={o === order} onSelect={() => setOrder(o)} />
                     ))}
-                  </div>
+                  </ControlRow>
                 </Line>
               )}
 
               {filtered.length === 0 ? (
                 <Line line={3} className="border-2 rule-ink p-10 text-center text-ink-soft">
                   <Label>
-                    {books.length === 0
+                    {entries.length === 0
                       ? "No entries filed yet"
                       : `No entries tagged ${tag}`}
                   </Label>
@@ -359,21 +420,22 @@ const Reads = () => {
                 <>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-5">
                     {shown.map((book, i) => (
-                      <Record key={book.title} book={book} index={i} delay={i % PAGE_SIZE} />
+                      <Record key={book.no} book={book} delay={i % PAGE_SIZE} />
                     ))}
                   </div>
 
                   {/* Continuation footer — feeds the next batch of entries */}
                   <div className="mt-10 flex flex-col items-center gap-3 border-t-2 rule-ink pt-6">
-                    <Label className="text-ink-soft">
+                    <Label className="text-ink-soft text-center">
                       Showing {shown.length} of {filtered.length}
                       {tag !== ALL_TAGS && ` tagged ${tag}`}
+                      {order !== "Newest" && ` · ${order.toLowerCase()} first`}
                     </Label>
                     {remaining > 0 && (
                       <button
                         type="button"
                         onClick={() => setVisible((v) => v + PAGE_SIZE)}
-                        className="group inline-flex items-center gap-2 border-2 rule-ink px-5 py-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-ink transition-colors hover:bg-ink hover:text-paper"
+                        className={`group inline-flex items-center gap-2 border-2 rule-ink px-5 py-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-ink transition-colors hover:bg-ink hover:text-paper ${focusRing}`}
                       >
                         Load more
                         <span aria-hidden="true">▼</span>
